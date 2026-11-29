@@ -25,7 +25,6 @@
     String nombreCliente = "";
     String tarjetaCliente = "";
     int idCliente = 0;
-    int idTarjeta = 0;
 
     if ("2".equals(paso) && cedulaBuscada != null && !cedulaBuscada.isEmpty()) {
         try (Connection con = ConexionDB.obtenerConexion();
@@ -47,15 +46,13 @@
         if (idCliente > 0) {
             try (Connection con = ConexionDB.obtenerConexion();
                  PreparedStatement ps = con.prepareStatement(
-                         "SELECT id_tarjeta, numero FROM TarjetaUsuario WHERE id_usuario = ?")) {
+                         "SELECT SUBSTR(numero, -4) AS ultimos_digitos FROM TarjetaUsuario " +
+                                 "WHERE id_usuario = ? ORDER BY id_tarjeta FETCH FIRST 1 ROW ONLY")) {
                 ps.setInt(1, idCliente);
                 ResultSet rs = ps.executeQuery();
 
                 if (rs.next()) {
-                    idTarjeta = rs.getInt("id_tarjeta");
-                    String num = rs.getString("numero");
-                    // Se asigna el número tal cual viene de la base de datos
-                    tarjetaCliente = (num != null) ? num : "Sin número registrado";
+                    tarjetaCliente = "•••• " + rs.getString("ultimos_digitos");
                 } else {
                     tarjetaCliente = "Sin tarjeta registrada";
                 }
@@ -221,7 +218,6 @@
                     <br><br>
 
                     <p><strong>Total a cobrar: $<span id="totalCobro">0.00</span></strong></p>
-                    <p style="color: #555;">Se cargara a la tarjeta: <strong><%= tarjetaCliente %></strong></p>
 
                     <br>
                     <button type="submit" class="retro-button">CONFIRMAR ALQUILER</button>

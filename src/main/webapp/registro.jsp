@@ -1,154 +1,159 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page import="java.sql.*,com.conexion.ConexionDB" %>
-f<%!
-    private boolean existe(Connection conexion, String sql, String valor) throws SQLException {
-        try (PreparedStatement ps = conexion.prepareStatement(sql)) {
-            ps.setString(1, valor);
-            try (ResultSet rs = ps.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
+<%@ page import="java.sql.*,java.time.YearMonth,java.util.UUID,com.conexion.ConexionDB,com.registro.DatosRegistro" %>
+<%!
+    private String campo(String valor) {
+        return valor == null ? "" : valor.trim();
+    }
+
+    private String atributo(String valor) {
+        return valor.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    private boolean vencimientoValido(String vencimiento) {
+        if (!vencimiento.matches("(0[1-9]|1[0-2])/[0-9]{2}")) return false;
+        int mes = Integer.parseInt(vencimiento.substring(0, 2));
+        int anio = 2000 + Integer.parseInt(vencimiento.substring(3));
+        return !YearMonth.of(anio, mes).isBefore(YearMonth.now());
+    }
+
+    private void registrar(DatosRegistro datos, String password,
+                           String numeroTarjeta, String tipoTarjeta, String vencimiento) throws SQLException {
+        try (Connection con = ConexionDB.obtenerConexion()) {
+            try (Statement stmt = con.createStatement()) {
+                stmt.execute("ALTER SESSION DISABLE PARALLEL DML");
+            }
+            con.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO Usuario (ced_usuario, primer_nombre_usuario, " +
+                        "segundo_nombre_usuario, primer_apellido_usuario, rol, contrasena) " +
+                        "VALUES (?, ?, ?, ?, '1', ?)")) {
+                    ps.setString(1, datos.cedula());
+                    ps.setString(2, datos.nombre());
+                    ps.setString(3, datos.segundoNombre().isEmpty() ? null : datos.segundoNombre());
+                    ps.setString(4, datos.apellido());
+                    ps.setString(5, password);
+                    ps.executeUpdate();
+                }
+
+                try (PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO UsuarioTelefono (telefono, id_tipo_telefono, id_usuario) " +
+                        "SELECT ?, t.id_tipo_telefono, u.id_usuario FROM Usuario u CROSS JOIN tipo_telefonos t " +
+                        "WHERE u.ced_usuario = ? AND t.id_tipo_telefono = " +
+                        "(SELECT MIN(id_tipo_telefono) FROM tipo_telefonos " +
+                        "WHERE TRANSLATE(UPPER(TRIM(desc_tipo_telefono)), 'Ó', 'O') = 'MOVIL')")) {
+                    ps.setString(1, datos.celular());
+                    ps.setString(2, datos.cedula());
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("Falta el tipo de teléfono móvil en el catálogo.");
+                    }
+                }
+
+                try (PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO TarjetaUsuario (id_tarjeta, numero, tipo_tarjeta, fecha_expiracion, id_usuario) " +
+                        "SELECT seq_tarjeta.NEXTVAL, ?, ?, ?, id_usuario FROM Usuario WHERE ced_usuario = ?")) {
+                    ps.setString(1, numeroTarjeta);
+                    ps.setString(2, tipoTarjeta);
+                    ps.setString(3, vencimiento);
+                    ps.setString(4, datos.cedula());
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("No se pudo asociar la tarjeta al usuario.");
+                    }
+                }
+                con.commit();
+            } catch (SQLException e) {
+                con.rollback();
+                throw e;
+            }
         }
     }
 %>
 <%
     request.setCharacterEncoding("UTF-8");
+    response.setHeader("Cache-Control", "no-store");
     String errorRegistro = "";
+    String claveDatos = "datosRegistro";
+    boolean configurarAcceso = false;
+    DatosRegistro datos = (DatosRegistro) session.getAttribute(claveDatos);
+    if (!"POST".equalsIgnoreCase(request.getMethod()) && !"1".equals(request.getParameter("editar"))) {
+        datos = null;
+        session.removeAttribute(claveDatos);
+    }
 
     if ("POST".equalsIgnoreCase(request.getMethod())) {
-        String cedula = request.getParameter("cedula");
-        String primerNombre = request.getParameter("primerNombre");
-        String segundoNombre = request.getParameter("segundoNombre");
-        String primerApellido = request.getParameter("primerApellido");
-        String segundoApellido = request.getParameter("segundoApellido");
-        String password = request.getParameter("password");
+        if ("acceso".equals(request.getParameter("paso"))) {
+            if (datos == null || !datos.token().equals(request.getParameter("token"))) {
+                datos = null;
+                errorRegistro = "Vuelve a ingresar tus datos para continuar.";
+            } else {
+                configurarAcceso = true;
+                String password = campo(request.getParameter("password"));
+                String confirmar = campo(request.getParameter("confirmPassword"));
+                String numeroTarjeta = campo(request.getParameter("numeroTarjeta")).replaceAll("[\\s-]", "");
+                String tipoTarjeta = campo(request.getParameter("tipoTarjeta"));
+                String vencimiento = campo(request.getParameter("vencimiento"));
 
-        String numeroTarjeta = request.getParameter("numTarjeta");
-        String tipoTarjeta = request.getParameter("tipoTarjeta");
-        String expiracion = request.getParameter("expiracion");
-        String cvv = request.getParameter("cvv");
-        String confirmarPassword = request.getParameter("confirmPassword");
-        String[] emails = {request.getParameter("email"), request.getParameter("email2")};
-        String[] telefonos = {request.getParameter("telefono"), request.getParameter("telefono2")};
-
-        Connection con = null;
-        try {
-            if (password == null || !password.equals(confirmarPassword)) {
-                throw new IllegalArgumentException("Las contrasenas no coinciden.");
-            }
-            if (emails[0] != null && !emails[0].isBlank() && emails[0].trim().equalsIgnoreCase(emails[1] == null ? "" : emails[1].trim())) {
-                throw new IllegalArgumentException("No puedes registrar el mismo correo dos veces.");
-            }
-            if (telefonos[0] != null && !telefonos[0].isBlank() && telefonos[0].trim().equals(telefonos[1] == null ? "" : telefonos[1].trim())) {
-                throw new IllegalArgumentException("No puedes registrar el mismo telefono dos veces.");
-            }
-            String tarjetaNormalizada = numeroTarjeta == null ? "" : numeroTarjeta.replaceAll("[\\s-]", "");
-            String cvvNormalizado = cvv == null ? "" : cvv.trim();
-
-            if (!tarjetaNormalizada.matches("\\d{13,19}")) {
-                throw new IllegalArgumentException("El número de tarjeta debe contener entre 13 y 19 dígitos.");
-            }
-            if (!cvvNormalizado.matches("\\d{3,4}")) {
-                throw new IllegalArgumentException("El CVV debe contener 3 o 4 dígitos.");
-            }
-
-            con = ConexionDB.obtenerConexion();
-            con.setAutoCommit(false);
-
-            if (existe(con, "SELECT COUNT(*) FROM Usuario WHERE ced_usuario=?", cedula)) {
-                throw new IllegalArgumentException("Ya existe una cuenta con esa cedula.");
-            }
-            if (existe(con, "SELECT COUNT(*) FROM TarjetaUsuario WHERE numero=?", tarjetaNormalizada)) {
-                throw new IllegalArgumentException("Esa tarjeta ya esta registrada.");
-            }
-            for (String email : emails) {
-                if (email != null && !email.isBlank() && existe(con, "SELECT COUNT(*) FROM UsuarioEmail WHERE LOWER(email)=LOWER(?)", email.trim())) {
-                    throw new IllegalArgumentException("Ese correo ya esta registrado.");
-                }
-            }
-            for (String telefono : telefonos) {
-                if (telefono != null && !telefono.isBlank() && existe(con, "SELECT COUNT(*) FROM UsuarioTelefono WHERE telefono=?", telefono.trim())) {
-                    throw new IllegalArgumentException("Ese telefono ya esta registrado.");
-                }
-            }
-
-            String insertarUsuario = "INSERT INTO Usuario " +
-                    "(ced_usuario,primer_nombre_usuario,segundo_nombre_usuario," +
-                    "primer_apellido_usuario,segundo_apellido_usuario,rol,contrasena) " +
-                    "VALUES(?,?,?,?,?,?,?)";
-            try (PreparedStatement ps = con.prepareStatement(insertarUsuario)) {
-                ps.setString(1, cedula);
-                ps.setString(2, primerNombre);
-                ps.setString(3, segundoNombre);
-                ps.setString(4, primerApellido);
-                ps.setString(5, segundoApellido);
-                ps.setInt(6, 1);
-                ps.setString(7, password);
-                ps.executeUpdate();
-            }
-
-            int idUsuario;
-            try (PreparedStatement ps = con.prepareStatement(
-                    "SELECT id_usuario FROM Usuario WHERE ced_usuario=?")) {
-                ps.setString(1, cedula);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) throw new SQLException("No se pudo recuperar el usuario registrado.");
-                    idUsuario = rs.getInt("id_usuario");
-                }
-            }
-
-            String insertarTarjeta = "INSERT INTO TarjetaUsuario " +
-                    "(id_tarjeta,numero,tipo_tarjeta,fecha_expiracion,cvv,id_usuario) " +
-                    "VALUES(seq_tarjeta.NEXTVAL,?,?,?,?,?)";
-            try (PreparedStatement ps = con.prepareStatement(insertarTarjeta)) {
-                ps.setBigDecimal(1, new java.math.BigDecimal(tarjetaNormalizada));
-                ps.setString(2, tipoTarjeta);
-                ps.setString(3, expiracion);
-                ps.setInt(4, Integer.parseInt(cvvNormalizado));
-                ps.setInt(5, idUsuario);
-                ps.executeUpdate();
-            }
-
-            String[] tiposEmail = {request.getParameter("tipoEmail"), request.getParameter("tipoEmail2")};
-            try (PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO UsuarioEmail(email,id_tipo_email,id_usuario) VALUES(?,?,?)")) {
-                for (int i = 0; i < emails.length; i++) {
-                    if (emails[i] != null && !emails[i].isBlank()) {
-                        ps.setString(1, emails[i].trim());
-                        ps.setInt(2, Integer.parseInt(tiposEmail[i]));
-                        ps.setInt(3, idUsuario);
-                        ps.executeUpdate();
+                if (password.isEmpty() || !password.equals(confirmar)) {
+                    errorRegistro = "Ingresa y confirma la misma contraseña.";
+                } else if (password.length() > 20) {
+                    errorRegistro = "La contraseña admite hasta 20 caracteres.";
+                } else if (!numeroTarjeta.matches("[0-9]{13,16}")) {
+                    errorRegistro = "El número de tarjeta debe tener entre 13 y 16 dígitos.";
+                } else if (!"CREDITO".equals(tipoTarjeta) && !"DEBITO".equals(tipoTarjeta)) {
+                    errorRegistro = "Selecciona el tipo de tarjeta.";
+                } else if (!vencimientoValido(vencimiento)) {
+                    errorRegistro = "Ingresa una fecha de vencimiento vigente en formato MM/AA.";
+                } else {
+                    try {
+                        registrar(datos, password, numeroTarjeta, tipoTarjeta, vencimiento);
+                        session.removeAttribute(claveDatos);
+                        response.sendRedirect("login.jsp");
+                        return;
+                    } catch (SQLException e) {
+                        if (e.getErrorCode() == 1) {
+                            configurarAcceso = false;
+                            errorRegistro = "Ya existe una cuenta con esa cédula.";
+                        } else {
+                            application.log("Error de Oracle al registrar el cliente. Código " + e.getErrorCode());
+                            if (e.getErrorCode() == 12899) {
+                                configurarAcceso = false;
+                                errorRegistro = "Algún dato supera la longitud admitida. Revisa los datos y la contraseña.";
+                            } else {
+                                errorRegistro = "No se pudo completar el registro. Intenta de nuevo.";
+                            }
+                        }
                     }
                 }
             }
+        } else {
+            datos = new DatosRegistro(campo(request.getParameter("primerNombre")),
+                    campo(request.getParameter("primerApellido")), campo(request.getParameter("segundoNombre")),
+                    campo(request.getParameter("cedula")), campo(request.getParameter("celular")),
+                    UUID.randomUUID().toString());
+            String celularNormalizado = datos.celular().replaceAll("[ ()-]", "");
 
-            String[] tiposTelefono = {request.getParameter("tipoTelefono"), request.getParameter("tipoTelefono2")};
-            try (PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO UsuarioTelefono(telefono,id_tipo_telefono,id_usuario) VALUES(?,?,?)")) {
-                for (int i = 0; i < telefonos.length; i++) {
-                    if (telefonos[i] != null && !telefonos[i].isBlank()) {
-                        ps.setString(1, telefonos[i].trim());
-                        ps.setInt(2, Integer.parseInt(tiposTelefono[i]));
-                        ps.setInt(3, idUsuario);
-                        ps.executeUpdate();
-                    }
-                }
+            if (datos.nombre().isEmpty() || datos.apellido().isEmpty() || datos.cedula().isEmpty()) {
+                errorRegistro = "Completa el nombre, el apellido y la cédula.";
+            } else if (datos.nombre().length() > 20 || datos.apellido().length() > 20
+                    || datos.segundoNombre().length() > 20 || datos.cedula().length() > 20) {
+                errorRegistro = "El nombre, los apellidos y la cédula admiten hasta 20 caracteres por campo.";
+            } else if (datos.celular().length() > 20 || !celularNormalizado.matches("\\+?[0-9]{7,15}")) {
+                errorRegistro = "Ingresa un número de celular válido.";
+            } else {
+                session.setAttribute(claveDatos, datos);
+                configurarAcceso = true;
             }
-
-            con.commit();
-            response.sendRedirect("login.jsp?registro=ok");
-            return;
-        } catch (Exception e) {
-            if (con != null) try { con.rollback(); } catch (SQLException ignored) { }
-            errorRegistro = e instanceof IllegalArgumentException
-                    ? e.getMessage()
-                    : "No fue posible completar el registro. Intenta nuevamente.";
-        } finally {
-            if (con != null) try { con.close(); } catch (SQLException ignored) { }
         }
     }
+
+    if (datos == null) datos = new DatosRegistro("", "", "", "", "", "");
 %>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://fonts.googleapis.com/css2?family=Courier+Prime&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
@@ -158,7 +163,7 @@ f<%!
 <main class="login-screen">
     <section class="retro-window login-window register-window">
         <div class="window-header">
-            <span>Registro.exe</span>
+            <span><%= configurarAcceso ? "Acceso y tarjeta" : "Registro.exe" %></span>
             <span>_ [] X</span>
         </div>
 
@@ -166,90 +171,69 @@ f<%!
             <a href="index.jsp" class="login-brand">Rewind &amp; Relive</a>
 
             <% if (!errorRegistro.isEmpty()) { %>
-            <div id="registroError" class="employee-alert employee-alert-error login-alert" role="alert"><%= errorRegistro %></div>
+            <div class="employee-alert employee-alert-error login-alert" role="alert"><%= errorRegistro %></div>
             <% } %>
 
-            <div id="registroErrorCliente" class="employee-alert employee-alert-error login-alert" role="alert" hidden></div>
+            <% if (configurarAcceso) { %>
+            <p class="login-subtitle">Crea la contraseña que usarás con tu cédula para iniciar sesión.</p>
+            <form class="login-form" method="post">
+                <input type="hidden" name="paso" value="acceso">
+                <input type="hidden" name="token" value="<%= atributo(datos.token()) %>">
 
-            <form id="registroForm" class="login-form" method="post"
-                  onsubmit="return validarContrasenas()">
-                <label>Cédula</label>
-                <input class="retro-input" name="cedula" required>
+                <label for="password">Contraseña</label>
+                <input id="password" class="retro-input" type="password" name="password"
+                       autocomplete="new-password" maxlength="20" required>
 
-                <label>Primer nombre</label>
-                <input class="retro-input" name="primerNombre" required>
+                <label for="confirmPassword">Confirmar contraseña</label>
+                <input id="confirmPassword" class="retro-input" type="password" name="confirmPassword"
+                       autocomplete="new-password" maxlength="20" required>
 
-                <label>Segundo nombre</label>
-                <input class="retro-input" name="segundoNombre">
+                <label for="numeroTarjeta">Número de tarjeta</label>
+                <input id="numeroTarjeta" class="retro-input" name="numeroTarjeta"
+                       inputmode="numeric" autocomplete="cc-number" maxlength="23" required>
 
-                <label>Primer apellido</label>
-                <input class="retro-input" name="primerApellido" required>
-
-                <label>Segundo apellido</label>
-                <input class="retro-input" name="segundoApellido">
-
-                <hr>
-                <label>Número de tarjeta</label>
-                <input class="retro-input" name="numTarjeta" inputmode="numeric"
-                       pattern="[0-9 -]{13,23}" required>
-
-                <label>Tipo de tarjeta</label>
-                <select class="retro-input" name="tipoTarjeta">
+                <label for="tipoTarjeta">Tipo de tarjeta</label>
+                <select id="tipoTarjeta" class="retro-input" name="tipoTarjeta" required>
+                    <option value="">Selecciona el tipo de tarjeta</option>
                     <option value="CREDITO">Crédito</option>
                     <option value="DEBITO">Débito</option>
                 </select>
 
-                <label>Expiración (MM/AA)</label>
-                <input class="retro-input" name="expiracion"
-                       pattern="(0[1-9]|1[0-2])/[0-9]{2}" required>
+                <label for="vencimiento">Vencimiento (MM/AA)</label>
+                <input id="vencimiento" class="retro-input" name="vencimiento" autocomplete="cc-exp"
+                       placeholder="MM/AA" pattern="(0[1-9]|1[0-2])/[0-9]{2}" maxlength="5" required>
 
-                <label>CVV</label>
-                <input class="retro-input" type="password" name="cvv"
-                       inputmode="numeric" pattern="[0-9]{3,4}" maxlength="4" required>
+                <button type="submit" class="retro-button login-submit">CREAR CUENTA</button>
+                <a href="registro.jsp?editar=1" class="login-back">Volver a los datos</a>
+            </form>
+            <% } else { %>
+            <form class="login-form" method="post">
+                <label for="primerNombre">Nombre</label>
+                <input id="primerNombre" class="retro-input" name="primerNombre" autocomplete="given-name"
+                       maxlength="20" value="<%= atributo(datos.nombre()) %>" required>
 
-                <hr>
-                <label>Correo 1</label>
-                <input class="retro-input" type="email" name="email" required>
-                <select class="retro-input" name="tipoEmail">
-                    <option value="1">Personal</option>
-                    <option value="2">Trabajo</option>
-                </select>
+                <label for="primerApellido">Apellido</label>
+                <input id="primerApellido" class="retro-input" name="primerApellido" autocomplete="family-name"
+                       maxlength="20" value="<%= atributo(datos.apellido()) %>" required>
 
-                <label>Correo 2</label>
-                <input class="retro-input" type="email" name="email2">
-                <select class="retro-input" name="tipoEmail2">
-                    <option value="1">Personal</option>
-                    <option value="2" selected>Trabajo</option>
-                </select>
+                <label for="segundoNombre">Segundo nombre (opcional)</label>
+                <input id="segundoNombre" class="retro-input" name="segundoNombre" autocomplete="additional-name"
+                       maxlength="20" value="<%= atributo(datos.segundoNombre()) %>">
 
-                <label>Teléfono 1</label>
-                <input class="retro-input" name="telefono" required>
-                <select class="retro-input" name="tipoTelefono">
-                    <option value="1">Móvil</option>
-                    <option value="2">Casa</option>
-                </select>
+                <label for="cedula">Cédula</label>
+                <input id="cedula" class="retro-input" name="cedula" autocomplete="username"
+                       maxlength="20" value="<%= atributo(datos.cedula()) %>" required>
 
-                <label>Teléfono 2</label>
-                <input class="retro-input" name="telefono2">
-                <select class="retro-input" name="tipoTelefono2">
-                    <option value="1">Móvil</option>
-                    <option value="2" selected>Casa</option>
-                </select>
+                <label for="celular">Número de celular</label>
+                <input id="celular" class="retro-input" type="tel" name="celular" autocomplete="tel"
+                       maxlength="20" value="<%= atributo(datos.celular()) %>" required>
 
-                <label>Contraseña</label>
-                <input id="password" class="retro-input" type="password"
-                       name="password" required>
-
-                <label>Confirmar contraseña</label>
-                <input id="confirmPassword" class="retro-input" type="password" name="confirmPassword" required>
-
-                <button class="retro-button login-submit">CREAR CUENTA</button>
+                <button type="submit" class="retro-button login-submit">CONTINUAR</button>
                 <a href="login.jsp" class="login-back">Ya tengo cuenta</a>
             </form>
+            <% } %>
         </div>
     </section>
 </main>
-
-<script src="${pageContext.request.contextPath}/js/script.js?v=14"></script>
 </body>
 </html>
