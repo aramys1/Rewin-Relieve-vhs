@@ -72,6 +72,9 @@
 
             // Una sola transacción mantiene sincronizadas todas las tablas del perfil.
             con = ConexionDB.obtenerConexion();
+            try (Statement stmt = con.createStatement()) {
+                stmt.execute("ALTER SESSION DISABLE PARALLEL DML");
+            }
             con.setAutoCommit(false);
             // Se elige una sentencia sin CONTRASENA cuando el usuario deja ese campo vacío.
             String sqlUsuario = nuevaPassword == null
@@ -102,24 +105,36 @@
                 if (telefono2 != null) { ps.setString(1,telefono2); ps.setInt(2,idUsuario); ps.setInt(3,tipoTelefono2); ps.executeUpdate(); }
             }
 
-            // El número actual nunca se envía al navegador; solo cambia si llega uno nuevo.
             String numeroNuevo = nuloSiVacio(request.getParameter("numeroTarjeta"));
             String tipoTarjeta = nuloSiVacio(request.getParameter("tipoTarjeta"));
             String expiracion = nuloSiVacio(request.getParameter("expiracion"));
+            if (numeroNuevo != null && (tipoTarjeta == null || expiracion == null)) {
+                throw new IllegalArgumentException("Indica el tipo y la expiración de la tarjeta.");
+            }
             if (tipoTarjeta != null && expiracion != null) {
-                String sqlTarjeta = numeroNuevo == null
-                        ? "UPDATE TarjetaUsuario SET tipo_tarjeta=?,fecha_expiracion=? WHERE id_usuario=?"
-                        : "UPDATE TarjetaUsuario SET numero=?,tipo_tarjeta=?,fecha_expiracion=? WHERE id_usuario=?";
-                try (PreparedStatement ps = con.prepareStatement(sqlTarjeta)) {
-                    if (numeroNuevo == null) {
-                        ps.setString(1,tipoTarjeta); ps.setString(2,expiracion); ps.setInt(3,idUsuario);
-                    } else {
-                        String normalizado=numeroNuevo.replaceAll("[\\s-]","");
-                        if(!normalizado.matches("\\d{13,19}")) throw new IllegalArgumentException("El número nuevo de tarjeta debe tener entre 13 y 19 dígitos.");
-                        ps.setBigDecimal(1,new java.math.BigDecimal(normalizado)); ps.setString(2,tipoTarjeta);
-                        ps.setString(3,expiracion); ps.setInt(4,idUsuario);
+                String normalizado = numeroNuevo == null ? null : numeroNuevo.replaceAll("[\\s-]", "");
+                if (normalizado != null && !normalizado.matches("[0-9]{13,16}")) {
+                    throw new IllegalArgumentException("El número nuevo de tarjeta debe tener entre 13 y 16 dígitos.");
+                }
+                int tarjetasActualizadas;
+                try (PreparedStatement ps = con.prepareStatement(
+                        "UPDATE TarjetaUsuario SET numero=COALESCE(?,numero),tipo_tarjeta=?,fecha_expiracion=? WHERE id_usuario=?")) {
+                    ps.setString(1, normalizado);
+                    ps.setString(2, tipoTarjeta);
+                    ps.setString(3, expiracion);
+                    ps.setInt(4, idUsuario);
+                    tarjetasActualizadas = ps.executeUpdate();
+                }
+                if (tarjetasActualizadas == 0 && normalizado != null) {
+                    try (PreparedStatement ps = con.prepareStatement(
+                            "INSERT INTO TarjetaUsuario (id_tarjeta,numero,tipo_tarjeta,fecha_expiracion,id_usuario) " +
+                            "VALUES (seq_tarjeta.NEXTVAL,?,?,?,?)")) {
+                        ps.setString(1, normalizado);
+                        ps.setString(2, tipoTarjeta);
+                        ps.setString(3, expiracion);
+                        ps.setInt(4, idUsuario);
+                        ps.executeUpdate();
                     }
-                    ps.executeUpdate();
                 }
             }
             con.commit();
@@ -364,7 +379,7 @@
                         <p><strong>Número actual:</strong> <%= h(tarjetaOculta(numeroTarjeta)) %></p>
                     </div>
                     <label>Nueva tarjeta
-                        <input class="retro-search" name="numeroTarjeta" inputmode="numeric" placeholder="Vacío para conservar la actual">
+                        <input class="retro-search" name="numeroTarjeta" inputmode="numeric" placeholder="<%= numeroTarjeta == null ? "Opcional" : "Vacío para conservar la actual" %>">
                     </label>
                     <label>Tipo
                         <select class="retro-search" name="tipoTarjeta">

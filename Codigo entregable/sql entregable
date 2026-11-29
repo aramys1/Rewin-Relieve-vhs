@@ -42,7 +42,8 @@ CREATE TABLE Usuario (
     primer_apellido_usuario  VARCHAR2(20) NOT NULL,
     segundo_apellido_usuario VARCHAR2(20),
     fecha_registro           DATE DEFAULT SYSDATE NOT NULL,
-    rol                      VARCHAR2(20) NOT NULL
+    rol                      VARCHAR2(20) NOT NULL,
+    contrasena               VARCHAR2(20) NOT NULL
 );
 
 /*creacion de tablas con dependencias*/
@@ -51,7 +52,7 @@ CREATE TABLE TarjetaUsuario (
     numero            VARCHAR2(16) NOT NULL,
     fecha_expiracion  VARCHAR2(5) NOT NULL,
     tipo_tarjeta      VARCHAR2(20) NOT NULL,
-    cvv               NUMBER NOT NULL,
+    cvv               NUMBER,
     id_usuario        NUMBER NOT NULL,
     CONSTRAINT fk_tarjeta_usuario FOREIGN KEY (id_usuario)
         REFERENCES Usuario(id_usuario)
