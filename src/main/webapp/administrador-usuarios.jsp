@@ -1,5 +1,11 @@
 ﻿<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="java.sql.*, com.conexion.ConexionDB" %>
+<%!
+    private String escapar(String valor) {
+        return valor == null ? "" : valor.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+%>
 <%-- Consulta y modifica roles de Usuario; PreparedStatement mantiene separados SQL y valores recibidos. --%>
 <%
     String mensaje = "";
@@ -7,9 +13,9 @@
     if ("POST".equalsIgnoreCase(request.getMethod())) {
         String cedula = request.getParameter("cedula");
         String nuevoRol = request.getParameter("nuevoRol");
-        if (cedula != null && nuevoRol != null) {
+        if (cedula != null && ("1".equals(nuevoRol) || "2".equals(nuevoRol))) {
             // ROL != '3' impide modificar al administrador principal desde esta pantalla.
-            String sqlUpd = "UPDATE USUARIO SET ROL = ? WHERE CED_USUARIO = ? AND ROL != '3'";
+            String sqlUpd = "UPDATE USUARIO SET ROL = ? WHERE CED_USUARIO = ? AND UPPER(TRIM(ROL)) IN ('1', '2', 'CLIENTE', 'EMPLEADO')";
             try (Connection conn = ConexionDB.obtenerConexion();
                  PreparedStatement ps = conn.prepareStatement(sqlUpd)) {
                 // Primer ? = rol nuevo; segundo ? = cédula que identifica la fila.
@@ -22,12 +28,12 @@
         }
     }
 
-    // Esta sentencia alimenta la tabla HTML. Sin texto muestra empleados; con texto busca cédulas.
-    // IMPORTANTE: es código heredado que concatena busqueda; debe migrarse a PreparedStatement con LIKE ?.
+    // La búsqueda filtra por cédula y muestra cuentas de todos los roles.
     String busqueda = request.getParameter("buscar");
-    String sqlSelect = (busqueda != null && !busqueda.isEmpty())
-            ? "SELECT * FROM USUARIO WHERE CED_USUARIO LIKE '%" + busqueda + "%' AND ROL != '3'"
-            : "SELECT * FROM USUARIO WHERE ROL = '2'";
+    busqueda = busqueda == null ? "" : busqueda.trim();
+    String sqlSelect = "SELECT ID_USUARIO, CED_USUARIO, PRIMER_NOMBRE_USUARIO, ROL FROM USUARIO"
+            + (busqueda.isEmpty() ? "" : " WHERE CED_USUARIO LIKE ?")
+            + " ORDER BY ID_USUARIO";
 %>
 <!DOCTYPE html>
 <html lang="es">
@@ -63,7 +69,7 @@
 
         <div class="retro-window employee-panel">
             <form method="GET" class="employee-toolbar">
-                <input type="text" name="buscar" class="retro-search" placeholder="Buscar cedula..." value="<%= busqueda != null ? busqueda : "" %>">
+                <input type="text" name="buscar" class="retro-search" placeholder="Buscar cedula..." value="<%= escapar(busqueda) %>">
                 <button type="submit" class="retro-button">BUSCAR</button>
                 <a href="administrador-usuarios.jsp" class="employee-clear">LIMPIAR</a>
             </form>
@@ -81,35 +87,58 @@
                     </thead>
                     <tbody>
                         <%
-                    // Statement ejecuta sqlSelect y ResultSet expone una fila de Usuario en cada iteración.
                     try (Connection conn = ConexionDB.obtenerConexion();
-                         Statement st = conn.createStatement();
-                         ResultSet rs = st.executeQuery(sqlSelect)) {
+                         PreparedStatement ps = conn.prepareStatement(sqlSelect)) {
+                        if (!busqueda.isEmpty()) {
+                            ps.setString(1, "%" + busqueda + "%");
+                        }
+                        try (ResultSet rs = ps.executeQuery()) {
+                        boolean hayUsuarios = false;
                         // Cada rs.next() mueve el cursor a la siguiente cuenta encontrada.
                         while (rs.next()) {
+                            hayUsuarios = true;
                             String id = rs.getString("ID_USUARIO");
                             String cedula = rs.getString("CED_USUARIO");
                             String nombre = rs.getString("PRIMER_NOMBRE_USUARIO");
                             String rol = rs.getString("ROL");
-                            String nombreRol = "1".equals(rol) ? "CLIENTE" : "EMPLEADO";
+                            rol = rol == null ? "" : rol.trim();
+                            boolean esCliente = "1".equals(rol) || "CLIENTE".equalsIgnoreCase(rol);
+                            boolean esEmpleado = "2".equals(rol) || "EMPLEADO".equalsIgnoreCase(rol);
+                            boolean esAdministrador = "3".equals(rol) || "ADMIN".equalsIgnoreCase(rol)
+                                    || "ADMINISTRADOR".equalsIgnoreCase(rol);
+                            String nombreRol = rol.isEmpty() ? "SIN ROL" : rol;
+                            if (esCliente) nombreRol = "CLIENTE";
+                            if (esEmpleado) nombreRol = "EMPLEADO";
+                            if (esAdministrador) nombreRol = "ADMINISTRADOR";
                 %>
                         <tr>
-                            <td><%= id %></td>
-                            <td><%= cedula %></td>
-                            <td><%= nombre %></td>
-                            <td><span class="status-badge"><%= nombreRol %></span></td>
+                            <td><%= escapar(id) %></td>
+                            <td><%= escapar(cedula) %></td>
+                            <td><%= escapar(nombre) %></td>
+                            <td><span class="status-badge"><%= escapar(nombreRol) %></span></td>
                             <td>
+                                <% if (esCliente || esEmpleado) { %>
                                 <form method="POST">
-                                    <input type="hidden" name="cedula" value="<%= cedula %>">
-                                    <input type="hidden" name="nuevoRol" value="<%= "1".equals(rol) ? "2" : "1" %>">
-                                    <button type="submit" class="retro-button <%= "1".equals(rol) ? "" : "btn-revocar" %>">
-                                        <%= "1".equals(rol) ? "OTORGAR" : "REVOCAR" %>
+                                    <input type="hidden" name="cedula" value="<%= escapar(cedula) %>">
+                                    <input type="hidden" name="nuevoRol" value="<%= esCliente ? "2" : "1" %>">
+                                    <button type="submit" class="retro-button <%= esCliente ? "" : "btn-revocar" %>">
+                                        <%= esCliente ? "OTORGAR" : "REVOCAR" %>
                                     </button>
                                 </form>
+                                <% } else { %>
+                                <span>—</span>
+                                <% } %>
                             </td>
                         </tr>
                         <% }
-                } catch (Exception e) {} %>
+                        if (!hayUsuarios) { %>
+                        <tr><td colspan="5">No se encontraron usuarios.</td></tr>
+                        <% }
+                        }
+                    } catch (SQLException e) {
+                        application.log("Error al consultar usuarios", e); %>
+                        <tr><td colspan="5">No fue posible cargar los usuarios.</td></tr>
+                        <% } %>
                     </tbody>
                 </table>
             </div>
