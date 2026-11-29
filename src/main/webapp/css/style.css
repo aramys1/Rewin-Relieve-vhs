@@ -1627,6 +1627,22 @@ form button {
   box-sizing: border-box;
 }
 
+.app-page-message {
+  position: sticky;
+  top: 12px;
+  z-index: 1000;
+  width: min(92%, 760px);
+  box-sizing: border-box;
+  margin: 12px auto -6px;
+  padding: 12px 16px;
+  color: #7a1111;
+  background: #ffe1e1;
+  border: 3px solid #7a1111;
+  box-shadow: 4px 4px 0 #000;
+  font-weight: 700;
+  text-align: center;
+}
+
 .login-screen {
   width: 100%;
   padding: 32px 18px;
@@ -1642,9 +1658,63 @@ form button {
   width: min(100%, 760px);
 }
 
+/* Mantiene el registro en una pantalla con espaciado y controles mas compactos. */
+.register-window .login-content {
+  padding: 14px 20px;
+}
+
+.register-window .login-form {
+  gap: 5px;
+}
+
+.register-window .login-form label {
+  line-height: 1.1;
+  font-size: 0.9rem;
+}
+
+.register-window .retro-input {
+  padding: 7px 10px;
+  min-height: 34px;
+}
+
+.register-window hr {
+  margin: 4px 0;
+}
+
+.register-window .login-submit {
+  margin-top: 4px;
+}
+
 .login-content {
   padding: 24px;
   box-sizing: border-box;
+}
+
+/* Cada etiqueta comparte fila con su control: el registro ya no requiere scroll vertical. */
+.register-window .login-content {
+  padding: 14px 20px;
+}
+
+.register-window .login-form {
+  display: grid;
+  grid-template-columns: minmax(145px, 34%) 1fr;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 7px;
+}
+
+.register-window .login-form label {
+  margin: 0;
+}
+
+.register-window .login-form hr,
+.register-window .login-form .login-submit,
+.register-window .login-form .login-back {
+  grid-column: 1 / -1;
+}
+
+.register-window .login-form .login-back {
+  margin-top: 0;
 }
 
 @media (max-width: 900px) {
@@ -1696,6 +1766,16 @@ form button {
 
   .login-brand {
     font-size: 1.7rem;
+  }
+
+  .register-window .login-form {
+    grid-template-columns: 1fr;
+  }
+
+  .register-window .login-form hr,
+  .register-window .login-form .login-submit,
+  .register-window .login-form .login-back {
+    grid-column: auto;
   }
 }
 .modal {

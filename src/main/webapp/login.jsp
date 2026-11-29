@@ -6,6 +6,7 @@
 <%
     request.setCharacterEncoding("UTF-8");
     String errorLogin = "";
+    boolean registroExitoso = "ok".equals(request.getParameter("registro"));
 
     /* Si ya existe una sesión, redirige sin consultar nuevamente Oracle. */
     if (!"POST".equalsIgnoreCase(request.getMethod())
@@ -103,6 +104,12 @@
                 <a href="index.jsp" class="login-brand">Rewind & Relive</a>
                 <p class="login-subtitle">Acceso del videoclub</p>
 
+                <% if (registroExitoso) { %>
+                <div class="employee-alert employee-alert-ok login-alert" role="status">
+                    Usuario creado correctamente. Ya puedes iniciar sesion.
+                </div>
+                <% } %>
+
                 <% if (!errorLogin.isEmpty()) { %>
                 <div class="employee-alert employee-alert-error login-alert">
                     <%= errorLogin %>
@@ -127,7 +134,7 @@
         </section>
     </main>
 
-    <script src="${pageContext.request.contextPath}/js/script.js"></script>
+    <script src="${pageContext.request.contextPath}/js/script.js?v=13"></script>
 </body>
 
 </html>

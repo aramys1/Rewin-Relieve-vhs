@@ -1,4 +1,29 @@
 // Punto de entrada: activa únicamente los componentes presentes en la página actual.
+(function () {
+  function showPageMessage(message) {
+    const text = String(message || "Ocurrio un error inesperado.");
+    let notice = document.getElementById("appPageMessage");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.id = "appPageMessage";
+      notice.className = "app-page-message";
+      notice.setAttribute("role", "alert");
+      document.body.prepend(notice);
+    }
+    notice.textContent = text.replace(/^Error:\s*/i, "");
+    notice.hidden = false;
+    notice.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  window.alert = showPageMessage;
+  window.addEventListener("error", function () {
+    showPageMessage("Ocurrio un problema en la pagina. Intenta nuevamente.");
+  });
+  window.addEventListener("unhandledrejection", function () {
+    showPageMessage("No fue posible completar la operacion. Intenta nuevamente.");
+  });
+})();
+
 document.addEventListener("DOMContentLoaded", function () {
   initAuthForms();
   initEmployeeNav();
@@ -82,22 +107,19 @@ function initAuthForms() {
 
   if (registroForm) {
     registroForm.addEventListener("submit", function (event) {
-      const campos = registroForm.querySelectorAll("input[required]");
-      let incompleto = false;
-
-      campos.forEach(function (campo) {
-        if (!campo.value.trim()) {
-          incompleto = true;
-        }
+      const campos = registroForm.querySelectorAll("input[required], select[required]");
+      const invalido = Array.from(campos).find(function (campo) {
+        return !campo.value.trim() || !campo.checkValidity();
       });
 
-      if (incompleto) {
-        alert("Error: debes rellenar todos los campos.");
+      if (invalido) {
+        mostrarErrorRegistro(invalido.type === "email" ? "Ingresa un correo valido." : "Completa todos los campos obligatorios correctamente.");
+        invalido.focus();
         event.preventDefault();
         return;
       }
 
-      if (!validarContrasenas()) {
+      if (!validarContrasenas(registroForm)) {
         event.preventDefault();
       }
     });
@@ -105,18 +127,29 @@ function initAuthForms() {
 }
 
 // Comprueba que la contraseña y su confirmación coincidan.
-function validarContrasenas() {
-  const pass = document.getElementById("password");
-  const confirmPass = document.getElementById("confirmPassword");
+function validarContrasenas(formulario) {
+  const registro = formulario || document.getElementById("registroForm");
+  if (!registro) return true;
 
+  const pass = registro.querySelector('input[name="password"]');
+  const confirmPass = registro.querySelector('#confirmPassword');
   if (!pass || !confirmPass) return true;
 
   if (pass.value !== confirmPass.value) {
-    alert("Error: las contrasenas no coinciden.");
+    mostrarErrorRegistro("Las contrasenas no coinciden.");
+    confirmPass.focus();
     return false;
   }
 
   return true;
+}
+
+function mostrarErrorRegistro(mensaje) {
+  const aviso = document.getElementById("registroErrorCliente");
+  if (!aviso) return;
+  aviso.textContent = mensaje;
+  aviso.hidden = false;
+  aviso.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 // Marca la sección activa y crea el menú adaptable de las vistas de empleado.

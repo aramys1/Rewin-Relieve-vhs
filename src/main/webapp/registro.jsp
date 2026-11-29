@@ -1,5 +1,13 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ page import="java.sql.*,com.conexion.ConexionDB" %>
+f<%!
+    private boolean existe(Connection conexion, String sql, String valor) throws SQLException {
+        try (PreparedStatement ps = conexion.prepareStatement(sql)) {
+            ps.setString(1, valor);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
+        }
+    }
+%>
 <%
     request.setCharacterEncoding("UTF-8");
     String errorRegistro = "";
@@ -16,9 +24,21 @@
         String tipoTarjeta = request.getParameter("tipoTarjeta");
         String expiracion = request.getParameter("expiracion");
         String cvv = request.getParameter("cvv");
+        String confirmarPassword = request.getParameter("confirmPassword");
+        String[] emails = {request.getParameter("email"), request.getParameter("email2")};
+        String[] telefonos = {request.getParameter("telefono"), request.getParameter("telefono2")};
 
         Connection con = null;
         try {
+            if (password == null || !password.equals(confirmarPassword)) {
+                throw new IllegalArgumentException("Las contrasenas no coinciden.");
+            }
+            if (emails[0] != null && !emails[0].isBlank() && emails[0].trim().equalsIgnoreCase(emails[1] == null ? "" : emails[1].trim())) {
+                throw new IllegalArgumentException("No puedes registrar el mismo correo dos veces.");
+            }
+            if (telefonos[0] != null && !telefonos[0].isBlank() && telefonos[0].trim().equals(telefonos[1] == null ? "" : telefonos[1].trim())) {
+                throw new IllegalArgumentException("No puedes registrar el mismo telefono dos veces.");
+            }
             String tarjetaNormalizada = numeroTarjeta == null ? "" : numeroTarjeta.replaceAll("[\\s-]", "");
             String cvvNormalizado = cvv == null ? "" : cvv.trim();
 
@@ -31,6 +51,23 @@
 
             con = ConexionDB.obtenerConexion();
             con.setAutoCommit(false);
+
+            if (existe(con, "SELECT COUNT(*) FROM Usuario WHERE ced_usuario=?", cedula)) {
+                throw new IllegalArgumentException("Ya existe una cuenta con esa cedula.");
+            }
+            if (existe(con, "SELECT COUNT(*) FROM TarjetaUsuario WHERE numero=?", tarjetaNormalizada)) {
+                throw new IllegalArgumentException("Esa tarjeta ya esta registrada.");
+            }
+            for (String email : emails) {
+                if (email != null && !email.isBlank() && existe(con, "SELECT COUNT(*) FROM UsuarioEmail WHERE LOWER(email)=LOWER(?)", email.trim())) {
+                    throw new IllegalArgumentException("Ese correo ya esta registrado.");
+                }
+            }
+            for (String telefono : telefonos) {
+                if (telefono != null && !telefono.isBlank() && existe(con, "SELECT COUNT(*) FROM UsuarioTelefono WHERE telefono=?", telefono.trim())) {
+                    throw new IllegalArgumentException("Ese telefono ya esta registrado.");
+                }
+            }
 
             String insertarUsuario = "INSERT INTO Usuario " +
                     "(ced_usuario,primer_nombre_usuario,segundo_nombre_usuario," +
@@ -69,7 +106,6 @@
                 ps.executeUpdate();
             }
 
-            String[] emails = {request.getParameter("email"), request.getParameter("email2")};
             String[] tiposEmail = {request.getParameter("tipoEmail"), request.getParameter("tipoEmail2")};
             try (PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO UsuarioEmail(email,id_tipo_email,id_usuario) VALUES(?,?,?)")) {
@@ -83,7 +119,6 @@
                 }
             }
 
-            String[] telefonos = {request.getParameter("telefono"), request.getParameter("telefono2")};
             String[] tiposTelefono = {request.getParameter("tipoTelefono"), request.getParameter("tipoTelefono2")};
             try (PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO UsuarioTelefono(telefono,id_tipo_telefono,id_usuario) VALUES(?,?,?)")) {
@@ -98,11 +133,13 @@
             }
 
             con.commit();
-            response.sendRedirect("login.jsp");
+            response.sendRedirect("login.jsp?registro=ok");
             return;
         } catch (Exception e) {
             if (con != null) try { con.rollback(); } catch (SQLException ignored) { }
-            errorRegistro = "No se pudo completar el registro: " + e.getMessage();
+            errorRegistro = e instanceof IllegalArgumentException
+                    ? e.getMessage()
+                    : "No fue posible completar el registro. Intenta nuevamente.";
         } finally {
             if (con != null) try { con.close(); } catch (SQLException ignored) { }
         }
@@ -129,8 +166,10 @@
             <a href="index.jsp" class="login-brand">Rewind &amp; Relive</a>
 
             <% if (!errorRegistro.isEmpty()) { %>
-            <div class="employee-alert employee-alert-error login-alert"><%= errorRegistro %></div>
+            <div id="registroError" class="employee-alert employee-alert-error login-alert" role="alert"><%= errorRegistro %></div>
             <% } %>
+
+            <div id="registroErrorCliente" class="employee-alert employee-alert-error login-alert" role="alert" hidden></div>
 
             <form id="registroForm" class="login-form" method="post"
                   onsubmit="return validarContrasenas()">
@@ -202,7 +241,7 @@
                        name="password" required>
 
                 <label>Confirmar contraseña</label>
-                <input id="confirmPassword" class="retro-input" type="password" required>
+                <input id="confirmPassword" class="retro-input" type="password" name="confirmPassword" required>
 
                 <button class="retro-button login-submit">CREAR CUENTA</button>
                 <a href="login.jsp" class="login-back">Ya tengo cuenta</a>
@@ -211,6 +250,6 @@
     </section>
 </main>
 
-<script src="${pageContext.request.contextPath}/js/script.js"></script>
+<script src="${pageContext.request.contextPath}/js/script.js?v=14"></script>
 </body>
 </html>
