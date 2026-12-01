@@ -27,17 +27,29 @@
             try {
                 try (PreparedStatement ps = con.prepareStatement(
                         "INSERT INTO Usuario (ced_usuario, primer_nombre_usuario, " +
-                        "segundo_nombre_usuario, primer_apellido_usuario, rol, contrasena) " +
-                        "VALUES (?, ?, ?, ?, '1', ?)")) {
+                        "primer_apellido_usuario, rol, contrasena) " +
+                        "VALUES (?, ?, ?, '1', ?)")) {
                     ps.setString(1, datos.cedula());
                     ps.setString(2, datos.nombre());
-                    ps.setString(3, datos.segundoNombre().isEmpty() ? null : datos.segundoNombre());
-                    ps.setString(4, datos.apellido());
-                    ps.setString(5, password);
+                    ps.setString(3, datos.apellido());
+                    ps.setString(4, password);
                     ps.executeUpdate();
                 }
 
                 try (PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO UsuarioEmail (email, id_tipo_email, id_usuario) " +
+                        "SELECT ?, t.id_tipo_email, u.id_usuario FROM Usuario u CROSS JOIN tipo_email t " +
+                        "WHERE u.ced_usuario = ? AND t.id_tipo_email = " +
+                        "(SELECT MIN(id_tipo_email) FROM tipo_email WHERE UPPER(TRIM(desc_tipo_email)) = 'PERSONAL')")) {
+                    ps.setString(1, datos.correo());
+                    ps.setString(2, datos.cedula());
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException("No existe el tipo de correo Personal en el catalogo.");
+                    }
+                }
+
+                if (!datos.celular().isEmpty()) {
+                    try (PreparedStatement ps = con.prepareStatement(
                         "INSERT INTO UsuarioTelefono (telefono, id_tipo_telefono, id_usuario) " +
                         "SELECT ?, t.id_tipo_telefono, u.id_usuario FROM Usuario u CROSS JOIN tipo_telefonos t " +
                         "WHERE u.ced_usuario = ? AND t.id_tipo_telefono = " +
@@ -47,6 +59,7 @@
                     ps.setString(2, datos.cedula());
                     if (ps.executeUpdate() != 1) {
                         throw new SQLException("Falta el tipo de teléfono móvil en el catálogo.");
+                    }
                     }
                 }
 
@@ -113,7 +126,7 @@
                     } catch (SQLException e) {
                         if (e.getErrorCode() == 1) {
                             configurarAcceso = false;
-                            errorRegistro = "Ya existe una cuenta con esa cédula.";
+                            errorRegistro = "Ya existe una cuenta con esa cédula o correo.";
                         } else {
                             application.log("Error de Oracle al registrar el cliente. Código " + e.getErrorCode());
                             if (e.getErrorCode() == 12899) {
@@ -128,17 +141,19 @@
             }
         } else {
             datos = new DatosRegistro(campo(request.getParameter("primerNombre")),
-                    campo(request.getParameter("primerApellido")), campo(request.getParameter("segundoNombre")),
-                    campo(request.getParameter("cedula")), campo(request.getParameter("celular")),
+                    campo(request.getParameter("primerApellido")), campo(request.getParameter("cedula")),
+                    campo(request.getParameter("correo")).toLowerCase(), campo(request.getParameter("celular")),
                     UUID.randomUUID().toString());
             String celularNormalizado = datos.celular().replaceAll("[ ()-]", "");
 
-            if (datos.nombre().isEmpty() || datos.apellido().isEmpty() || datos.cedula().isEmpty()) {
-                errorRegistro = "Completa el nombre, el apellido y la cédula.";
+            if (datos.nombre().isEmpty() || datos.apellido().isEmpty() || datos.cedula().isEmpty() || datos.correo().isEmpty()) {
+                errorRegistro = "Completa la cédula, el nombre, el apellido y el correo.";
             } else if (datos.nombre().length() > 20 || datos.apellido().length() > 20
-                    || datos.segundoNombre().length() > 20 || datos.cedula().length() > 20) {
-                errorRegistro = "El nombre, los apellidos y la cédula admiten hasta 20 caracteres por campo.";
-            } else if (datos.celular().length() > 20 || !celularNormalizado.matches("\\+?[0-9]{7,15}")) {
+                    || datos.cedula().length() > 20) {
+                errorRegistro = "El nombre, el apellido y la cédula admiten hasta 20 caracteres por campo.";
+            } else if (datos.correo().length() > 100 || !datos.correo().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                errorRegistro = "Ingresa un correo valido.";
+            } else if (!datos.celular().isEmpty() && (datos.celular().length() > 20 || !celularNormalizado.matches("\\+?[0-9]{7,15}"))) {
                 errorRegistro = "Ingresa un número de celular válido.";
             } else {
                 session.setAttribute(claveDatos, datos);
@@ -207,7 +222,11 @@
                 <a href="registro.jsp?editar=1" class="login-back">Volver a los datos</a>
             </form>
             <% } else { %>
-            <form class="login-form" method="post">
+            <form id="registroForm" class="login-form" method="post">
+                <label for="cedula">Cédula</label>
+                <input id="cedula" class="retro-input" name="cedula" autocomplete="username"
+                       maxlength="20" value="<%= atributo(datos.cedula()) %>" required>
+
                 <label for="primerNombre">Nombre</label>
                 <input id="primerNombre" class="retro-input" name="primerNombre" autocomplete="given-name"
                        maxlength="20" value="<%= atributo(datos.nombre()) %>" required>
@@ -216,20 +235,16 @@
                 <input id="primerApellido" class="retro-input" name="primerApellido" autocomplete="family-name"
                        maxlength="20" value="<%= atributo(datos.apellido()) %>" required>
 
-                <label for="segundoNombre">Segundo nombre (opcional)</label>
-                <input id="segundoNombre" class="retro-input" name="segundoNombre" autocomplete="additional-name"
-                       maxlength="20" value="<%= atributo(datos.segundoNombre()) %>">
+                <label for="correo">Correo electrónico</label>
+                <input id="correo" class="retro-input" type="email" name="correo" autocomplete="email"
+                       maxlength="100" value="<%= atributo(datos.correo()) %>" required>
 
-                <label for="cedula">Cédula</label>
-                <input id="cedula" class="retro-input" name="cedula" autocomplete="username"
-                       maxlength="20" value="<%= atributo(datos.cedula()) %>" required>
-
-                <label for="celular">Número de celular</label>
+                <label for="celular">Número de celular (opcional)</label>
                 <input id="celular" class="retro-input" type="tel" name="celular" autocomplete="tel"
-                       maxlength="20" value="<%= atributo(datos.celular()) %>" required>
+                       maxlength="20" value="<%= atributo(datos.celular()) %>">
 
                 <button type="submit" class="retro-button login-submit">CONTINUAR</button>
-                <a href="login.jsp" class="login-back">Ya tengo cuenta</a>
+                <a href="login.jsp" class="retro-button login-existing-account">YA TENGO CUENTA</a>
             </form>
             <% } %>
         </div>

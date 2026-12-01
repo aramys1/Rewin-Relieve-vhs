@@ -1,79 +1,34 @@
-# Pruebas de Rewind & Relive
+# Pruebas locales de Rewind & Relive
 
-Suite de 21 casos funcionales con **Playwright** y pruebas de carga con **k6**.
-Cada caso de mutación crea datos temporales con el prefijo `QA<QA_RUN>` y los
-elimina al terminar; la limpieza nunca toca los datos de Presentación.
+La suite cubre los 21 casos. Los seis casos de mutación crean y eliminan sus propios datos en Oracle; no ejecutan el script de inserción de Práctica. Requieren que Tomcat y la conexión Oracle del proyecto apunten al entorno de pruebas. La limpieza elimina exclusivamente las cédulas y títulos generados para esa ejecución, y revierte si una clave foránea inesperada impide completarla.
 
-## Requisitos
-
-- Aplicación desplegada en Tomcat 10.1 y accesible en
-  `http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/`
-- Java 25 y el proyecto compilado (`..\mvnw.cmd clean package`), porque las
-  comprobaciones de Oracle reutilizan `target\classes` y el driver ojdbc11
-- Node.js con npm, Playwright y Chromium
-- k6 (solo para las pruebas de carga)
-
-## Instalación
+En PowerShell, desde esta carpeta, con Tomcat y Oracle disponibles, instalar dependencias con `npm ci` y el navegador con `npx playwright install chromium`. Definir las variables de entorno con los valores del conjunto Práctica de la guía (no guardar contraseñas en archivos del repositorio):
 
 ```powershell
-cd .\pruebas-e2e
-npm ci
-npx playwright install chromium
+$env:BASE_URL='http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/'
+$env:PRA_PASSWORD='<contraseña de Práctica>'
+$env:PRA_CLIENT_A='<cédula ClienteA>'
+$env:PRA_CLIENT_B='<cédula ClienteB>'
+$env:PRA_EMPTY='<cédula ClienteVacio>'
+$env:PRA_EMPLOYEE='<cédula Empleado>'
+$env:PRA_ADMIN='<cédula Administrador>'
+$env:PRA_ABSENT='<cédula reservada inexistente>'
+$env:QA_PASSWORD='<contraseña ficticia para cuentas temporales>'
+$env:QA_RUN=[string](Get-Random -Minimum 10000000 -Maximum 99999999)
+$env:ORACLE_TEST_CLASSPATH="$((Resolve-Path ..\target\classes).Path);$env:USERPROFILE\.m2\repository\com\oracle\database\jdbc\ojdbc11\23.3.0.23.09\ojdbc11-23.3.0.23.09.jar"
+npx playwright test
+npx playwright show-report
 ```
 
-`npm ci` se usa cuando existe `package-lock.json`; si se agregaron dependencias,
-ejecuta `npm install` para regenerarlo.
+La ejecución es secuencial; el reporte HTML se guarda en `playwright-report/` y las trazas y capturas de fallos en `test-results/`. Las seis pruebas de mutación adjuntan consultas de Oracle al reporte; la limpieza se verifica al final. Para ejecutar únicamente esas pruebas usar `npx playwright test tests/mutaciones.spec.ts`. El código de ocho dígitos debe ser nuevo; si ya existen identificadores con ese código, la preparación se detiene antes de modificar datos. Conservar el valor de `QA_RUN` hasta comprobar la limpieza. Las pruebas negativas envían formularios directamente al servidor. Verificar que la cédula reservada sigue libre y que las fechas de la guía sigan vigentes antes de repetir.
 
-## Configuración
-
-Las variables se leen de `pruebas-e2e\.env` (no se versiona) o de la terminal.
-Copia `.env.example` como `.env` si necesitas cambiar la URL o las cuentas.
-
-| Variable | Valor por defecto |
-| --- | --- |
-| `BASE_URL` | `http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/` |
-| `PRA_PASSWORD` | `Presenta26!` |
-| `PRA_CLIENT_A` … `PRA_ADMIN` | cédulas `2-5738-8201` … `2-5738-8205` |
-| `PRA_ABSENT` | `2-5738-8302` (debe seguir sin existir) |
-| `QA_PASSWORD` | `QApass2026!` |
-| `QA_RUN` | se genera automáticamente si no se define |
-
-Las comprobaciones de Oracle usan `helpers/oracle.ts`, que ejecuta
-`oracle/SqlRunner.java` con el `JAVA_HOME` activo y el jar
-`%USERPROFILE%\.m2\repository\com\oracle\database\jdbc\ojdbc11\23.3.0.23.09\ojdbc11-23.3.0.23.09.jar`.
-Si Java no está en el PATH, define `JAVA_BIN` con la ruta completa.
-
-## Ejecutar
+Con k6 instalado, desde esta carpeta y con las variables `BASE_URL`, `PRA_CLIENT_A` y `PRA_PASSWORD` definidas:
 
 ```powershell
-npx playwright test                 # los 21 casos
-npx playwright test -g "CP-01-01"   # un caso
-npx playwright test -g "CP-03-0[13]" # devolución y doble devolución juntas
-npx playwright test --headed        # ver el navegador
-npx playwright show-report          # informe HTML de la última ejecución
-```
-
-CP-03-03 depende del alquiler que devuelve CP-03-01: no lo ejecutes aislado.
-El informe queda en `playwright-report\index.html` y las trazas de fallos en
-`test-results\`.
-
-## Carga con k6
-
-```powershell
-Remove-Item Env:LOAD -ErrorAction SilentlyContinue
 k6 run --summary-export k6-smoke-summary.json k6/consultas.js
-
 $env:LOAD='moderate'
 k6 run --summary-export k6-moderate-summary.json k6/consultas.js
 Remove-Item Env:LOAD
 ```
 
-El script consulta catálogo, busca `PRA_MOVIE_A`, inicia sesión con
-`PRA_CLIENT_A` y consulta su historial. No crea cuentas ni alquileres.
-
-## Limpieza manual
-
-Si una ejecución se interrumpe durante la limpieza, conserva el valor de
-`QA_RUN` y revisa solo los registros con ese prefijo (`QA<QA_RUN>`) en
-`Usuario`, `Peliculas`, `Vhs`, `Alquiler`, `Publicacion` y `PeliculasGeneros`.
-No borres tablas completas ni vuelvas a insertar los conjuntos de datos.
+La carga moderada tiene corte automático por incumplimiento de los umbrales después de 20 segundos. Es una medición HTTP, no de renderizado. Los umbrales son propuestas para esta prueba, no requisitos oficiales.

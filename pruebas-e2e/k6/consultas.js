@@ -1,79 +1,25 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-
-const BASE_URL = (__ENV.BASE_URL
-  || 'http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/').replace(/\/?$/, '/');
-const PASSWORD = __ENV.PRA_PASSWORD || 'Presenta26!';
-const CLIENTE = __ENV.PRA_CLIENT_A || '2-5738-8201';
-const PELICULA = __ENV.PRA_MOVIE_A || 'E.T. the Extra-Terrestrial';
-
-// LOAD=moderate ejecuta la rampa hasta 10 usuarios; sin LOAD se usa el humo de 30 s.
-const moderada = __ENV.LOAD === 'moderate';
-
-export const options = moderada
-  ? {
-      scenarios: {
-        carga_gradual: {
-          executor: 'ramping-vus',
-          startVUs: 0,
-          stages: [
-            { duration: '30s', target: 5 },
-            { duration: '1m', target: 5 },
-            { duration: '1m', target: 10 },
-            { duration: '30s', target: 10 },
-            { duration: '30s', target: 0 },
-          ],
-          gracefulRampDown: '15s',
-        },
-      },
-      thresholds: {
-        checks: ['rate>0.99'],
-        http_req_failed: ['rate<0.01'],
-        http_req_duration: ['p(95)<2000'],
-      },
-    }
-  : {
-      vus: 1,
-      duration: '30s',
-      thresholds: {
-        checks: ['rate>0.99'],
-        http_req_failed: ['rate<0.01'],
-        http_req_duration: ['p(95)<2000'],
-      },
-    };
-
+import { Trend } from 'k6/metrics';
+const base = __ENV.BASE_URL;
+const movie = __ENV.PRA_MOVIE_A || 'Back to the Future';
+if (!base || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(base)) throw new Error('BASE_URL debe apuntar al entorno local');
+if (!__ENV.PRA_CLIENT_A || !__ENV.PRA_PASSWORD) throw new Error('Faltan credenciales de Práctica');
+const duration = new Trend('request_duration_custom', true);
+export const options = {
+  scenarios: { consultas: __ENV.LOAD === 'moderate' ? { executor: 'ramping-vus', startVUs: 1, stages: [{ duration: '30s', target: 5 }, { duration: '30s', target: 10 }, { duration: '30s', target: 0 }], gracefulRampDown: '10s' } : { executor: 'constant-vus', vus: 1, duration: '30s' } },
+  thresholds: { http_req_failed: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '20s' }], checks: [{ threshold: 'rate>0.99', abortOnFail: true, delayAbortEval: '20s' }], http_req_duration: [{ threshold: 'p(95)<2000', abortOnFail: true, delayAbortEval: '20s' }] },
+  summaryTrendStats: ['count', 'avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)']
+};
 export default function () {
-  const catalogo = http.get(`${BASE_URL}catalogo.jsp`);
-  check(catalogo, {
-    'catálogo responde 200': (r) => r.status === 200,
-    'catálogo contiene tarjetas': (r) => r.body.includes('release-card'),
-  });
-
-  const busqueda = http.get(
-    `${BASE_URL}catalogo.jsp?tipo=nombre&buscar=${encodeURIComponent(PELICULA)}`,
-  );
-  check(busqueda, {
-    'búsqueda responde 200': (r) => r.status === 200,
-    'búsqueda encuentra la película': (r) => r.body.includes(PELICULA),
-  });
-
-  // Cada usuario virtual conserva su propia cookie de sesión.
-  const login = http.post(
-    `${BASE_URL}login.jsp`,
-    { usuario: CLIENTE, password: PASSWORD },
-    { redirects: 0 },
-  );
-  check(login, {
-    'login responde 302': (r) => r.status === 302,
-    'login redirige al inicio': (r) =>
-      String(r.headers.Location || '').includes('index.jsp'),
-  });
-
-  const historial = http.get(`${BASE_URL}cliente-historial.jsp`);
-  check(historial, {
-    'historial responde 200': (r) => r.status === 200,
-    'historial muestra la película del cliente': (r) => r.body.includes(PELICULA),
-  });
-
+  let r = http.get(base + 'catalogo.jsp'); duration.add(r.timings.duration);
+  check(r, { 'catálogo contiene películas': x => x.status === 200 && x.body.includes('release-card') && !x.body.includes('No fue posible buscar') });
+  r = http.get(base + 'catalogo.jsp?tipo=nombre&buscar=' + encodeURIComponent(movie)); duration.add(r.timings.duration);
+  check(r, { 'búsqueda encuentra película': x => x.status === 200 && x.body.includes(movie) && x.body.includes('release-card') });
+  http.get(base + 'logout.jsp');
+  r = http.post(base + 'login.jsp', { usuario: __ENV.PRA_CLIENT_A, password: __ENV.PRA_PASSWORD }, { redirects: 0 }); duration.add(r.timings.duration);
+  check(r, { 'login redirige al cliente': x => x.status === 302 && /index\.jsp/.test(x.headers.Location || '') });
+  r = http.get(base + 'cliente-historial.jsp'); duration.add(r.timings.duration);
+  check(r, { 'historial autenticado correcto': x => x.status === 200 && x.body.includes(movie) && !x.body.includes('No fue posible cargar el historial') });
   sleep(1);
 }
