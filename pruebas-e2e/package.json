@@ -1,19 +1,13 @@
 {
-  "name": "pruebas-e2e-rewind-relive",
+  "name": "pruebas-e2e",
   "version": "1.0.0",
-  "private": true,
-  "description": "Pruebas funcionales (Playwright) y de carga (k6) de Rewind & Relive",
-  "scripts": {
-    "test": "playwright test",
-    "test:headed": "playwright test --headed",
-    "test:list": "playwright test --list",
-    "report": "playwright show-report",
-    "k6:smoke": "k6 run --summary-export k6-smoke-summary.json k6/consultas.js",
-    "k6:moderate": "k6 run --summary-export k6-moderate-summary.json k6/consultas.js"
-  },
+  "description": "",
+  "main": "index.js",
+  "scripts": {},
+  "keywords": [],
+  "type": "commonjs",
   "devDependencies": {
-    "@playwright/test": "^1.56.1",
-    "@types/node": "^22.10.0",
-    "typescript": "^5.7.2"
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11"
   }
 }

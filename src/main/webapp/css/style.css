@@ -1717,6 +1717,84 @@ form button {
   margin-top: 0;
 }
 
+.register-window .login-form .login-existing-account {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  margin-top: 0;
+  background: #ffeb3b;
+  font-family: "Courier Prime", monospace;
+  text-align: center;
+}
+
+/* Registro: controles claros y botones del mismo ancho. */
+.register-window {
+  max-width: 760px;
+  box-shadow: 8px 8px 0 #000;
+}
+
+.register-window .window-header {
+  padding: 9px 14px;
+  font-size: .9rem;
+  letter-spacing: .03em;
+}
+
+.register-window .login-content {
+  padding: 24px 28px 28px;
+  background: #fff0e5;
+}
+
+.register-window .login-brand {
+  margin-bottom: 24px;
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+}
+
+.register-window .login-form {
+  column-gap: 20px;
+  row-gap: 12px;
+}
+
+.register-window .login-form label {
+  color: #4b1f5e;
+  line-height: 1.25;
+}
+
+.register-window .retro-input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+}
+
+.register-window .retro-input:focus-visible,
+.register-window .retro-button:focus-visible,
+.register-window .login-back:focus-visible {
+  outline: 3px solid #71368c;
+  outline-offset: 3px;
+}
+
+.register-window .login-submit,
+.register-window .login-existing-account {
+  min-height: 46px;
+  padding: 12px 16px;
+  font-size: 1rem;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+
+.register-window .login-submit {
+  margin-top: 8px;
+}
+
+.register-window .login-submit:hover,
+.register-window .login-existing-account:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 #000;
+}
+
+.register-window .login-subtitle {
+  margin-bottom: 20px;
+  line-height: 1.4;
+}
+
 @media (max-width: 900px) {
   .demo-access-inner {
     grid-template-columns: 1fr;
@@ -1770,6 +1848,15 @@ form button {
 
   .register-window .login-form {
     grid-template-columns: 1fr;
+    row-gap: 8px;
+  }
+
+  .register-window .login-content {
+    padding: 20px 18px 24px;
+  }
+
+  .register-window .login-form label:not(:first-child) {
+    margin-top: 5px;
   }
 
   .register-window .login-form hr,

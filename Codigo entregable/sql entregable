@@ -77,6 +77,7 @@ CREATE TABLE UsuarioEmail (
     id_tipo_email  NUMBER,
     id_usuario     NUMBER,
     CONSTRAINT pk_usuario_email PRIMARY KEY (id_tipo_email, id_usuario),
+    CONSTRAINT uq_usuario_email UNIQUE (email),
     CONSTRAINT fk_email_tipo FOREIGN KEY (id_tipo_email)
         REFERENCES tipo_email(id_tipo_email),
     CONSTRAINT fk_email_usuario FOREIGN KEY (id_usuario)
