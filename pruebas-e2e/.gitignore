@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+blob-report/
+.env
+k6-smoke-summary.json
+k6-moderate-summary.json
+
+playwright-run.log

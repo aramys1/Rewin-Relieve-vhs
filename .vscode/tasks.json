@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Maven: compilar WAR",
+      "type": "shell",
+      "command": ".\\mvnw.cmd",
+      "args": ["clean", "package"],
+      "options": {
+        "env": { "JAVA_HOME": "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.3.9-hotspot" }
+      },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Tomcat: compilar, desplegar e iniciar",
+      "type": "shell",
+      "command": ".\\scripts\\iniciar-tomcat.cmd",
+      "problemMatcher": []
+    },
+    {
+      "label": "Playwright: ejecutar las 21 pruebas",
+      "type": "shell",
+      "command": "npx playwright test",
+      "options": { "cwd": "${workspaceFolder}\\pruebas-e2e" },
+      "problemMatcher": []
+    },
+    {
+      "label": "k6: humo (1 usuario, 30 s)",
+      "type": "shell",
+      "command": "k6 run --summary-export k6-smoke-summary.json k6/consultas.js",
+      "options": { "cwd": "${workspaceFolder}\\pruebas-e2e" },
+      "problemMatcher": []
+    }
+  ]
+}

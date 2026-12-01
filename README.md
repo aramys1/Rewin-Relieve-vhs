@@ -68,6 +68,30 @@ Aplicación web Java con JSP, Maven y Apache Tomcat 10.1.
 
 En el panel **Community Server Connector**, haz clic derecho en `apache-tomcat-10.1.1` y selecciona **Stop**.
 
+## Ejecución verificada en este equipo
+
+| Elemento | Valor |
+| --- | --- |
+| JDK | `C:\Program Files\Eclipse Adoptium\jdk-25.0.3.9-hotspot` (Java 25) |
+| Maven | 3.9.16 |
+| Tomcat | `C:\Dev\apache-tomcat-10.1.56-windows-x64\apache-tomcat-10.1.56` (puerto 8082, apagado 8006) |
+| Aplicación | `http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/` |
+
+Para compilar, desplegar e iniciar todo en un solo paso:
+
+```powershell
+.\scripts\iniciar-tomcat.cmd
+```
+
+Para detenerlo: `.\scripts\detener-tomcat.cmd`. Las tareas equivalentes están
+en **Terminal > Ejecutar tarea** de VS Code.
+
+## Pruebas automatizadas
+
+La carpeta `pruebas-e2e` contiene los 21 casos de Playwright y el script de
+carga de k6. Consulta `pruebas-e2e/README.md` para instalarlos y ejecutarlos, y
+`pruebas-e2e/RESULTADOS.md` para los resultados de la última ejecución.
+
 ## Base de datos
 
 La conexión Oracle se implementa en `src/main/java/com/conexion/ConexionDB.java`. Para ejecutar las funciones que consultan o modifican datos, la red y las credenciales configuradas allí deben tener acceso válido a la base de datos.
