@@ -39,9 +39,13 @@ Copia `.env.example` como `.env` si necesitas cambiar la URL o las cuentas.
 | `QA_RUN` | se genera automáticamente si no se define |
 
 Las comprobaciones de Oracle usan `helpers/oracle.ts`, que ejecuta
-`oracle/SqlRunner.java` con el `JAVA_HOME` activo y el jar
+`oracle/SqlRunner.java` con el jar
 `%USERPROFILE%\.m2\repository\com\oracle\database\jdbc\ojdbc11\23.3.0.23.09\ojdbc11-23.3.0.23.09.jar`.
-Si Java no está en el PATH, define `JAVA_BIN` con la ruta completa.
+El Java se elige según la versión de `target\classes`: primero `JAVA_BIN`, luego
+los JDK instalados junto al `JAVA_HOME`, después el propio `JAVA_HOME` y por
+último el `java` del PATH. Así no falla si el `JAVA_HOME` del equipo es anterior
+al JDK 25 que compiló el proyecto. Si ninguno sirve, define `JAVA_BIN` con la
+ruta completa a un JDK 25 o superior.
 
 ## Ejecutar
 
@@ -70,6 +74,15 @@ Remove-Item Env:LOAD
 
 El script consulta catálogo, busca `PRA_MOVIE_A`, inicia sesión con
 `PRA_CLIENT_A` y consulta su historial. No crea cuentas ni alquileres.
+
+No ejecutes k6 mientras corre Playwright: ambos usan el mismo Tomcat y la misma
+Oracle remota, y la competencia dispara la latencia (el umbral p95 < 2 s falla
+por la carga, no por la aplicación) y puede agotar los tiempos de espera de
+Playwright. Primero la suite funcional, después la de carga.
+
+`k6/ejecutar-k6.ps1` agrupa los comandos con distintas vistas de terminal:
+`-Modo humo`, `carga`, `completo`, `detallado`, `json`, `resumen`, `interactivo`
+y `panel`. Ayuda completa: `Get-Help .\k6\ejecutar-k6.ps1 -Full`.
 
 ## Limpieza manual
 

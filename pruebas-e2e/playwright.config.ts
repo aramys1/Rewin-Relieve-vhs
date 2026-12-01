@@ -8,14 +8,20 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  timeout: 90_000,
-  expect: { timeout: 15_000 },
+  // La aplicación consulta Oracle en cada JSP (~1 s por página en reposo) y los
+  // casos de mutación encadenan varias páginas. Con 90 s algunos casos lentos
+  // (CP-03-01 llegó a 68 s) se cortaban a mitad.
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
     baseURL: env.baseURL,
     headless: true,
-    actionTimeout: 20_000,
-    navigationTimeout: 60_000,
+    // Si Tomcat está atendiendo otra cosa (otra suite, k6), una página puede
+    // tardar más de 20 s: el clic o el POST se abortaba con el servidor aún
+    // respondiendo. Estos valores dejan margen sin volver la suite eterna.
+    actionTimeout: 60_000,
+    navigationTimeout: 120_000,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'off',
