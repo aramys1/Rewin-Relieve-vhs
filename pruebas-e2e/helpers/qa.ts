@@ -74,11 +74,12 @@ export async function crearAlquilerQa(
   return idAlquiler;
 }
 
-/** Elimina tarjetas, teléfonos y usuario de una cuenta QA. */
+/** Elimina tarjetas, teléfonos, correos y usuario de una cuenta QA. */
 export async function eliminarClienteQa(cedula: string): Promise<void> {
   await sql(
     `DELETE FROM TarjetaUsuario WHERE id_usuario IN (SELECT id_usuario FROM Usuario WHERE ced_usuario='${cedula}');
      DELETE FROM UsuarioTelefono WHERE id_usuario IN (SELECT id_usuario FROM Usuario WHERE ced_usuario='${cedula}');
+     DELETE FROM UsuarioEmail WHERE id_usuario IN (SELECT id_usuario FROM Usuario WHERE ced_usuario='${cedula}');
      DELETE FROM Usuario WHERE ced_usuario='${cedula}'`,
   );
 }
@@ -101,6 +102,8 @@ export async function limpiarDatosQa(): Promise<void> {
      DELETE FROM TarjetaUsuario WHERE id_usuario IN
        (SELECT id_usuario FROM Usuario WHERE ced_usuario LIKE '${prefijo}%');
      DELETE FROM UsuarioTelefono WHERE id_usuario IN
+       (SELECT id_usuario FROM Usuario WHERE ced_usuario LIKE '${prefijo}%');
+     DELETE FROM UsuarioEmail WHERE id_usuario IN
        (SELECT id_usuario FROM Usuario WHERE ced_usuario LIKE '${prefijo}%');
      DELETE FROM Usuario WHERE ced_usuario LIKE '${prefijo}%'`,
   );

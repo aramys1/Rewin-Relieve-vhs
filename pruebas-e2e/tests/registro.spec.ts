@@ -7,15 +7,19 @@ import { adjuntarOracle } from '../helpers/ui';
 async function completarPrimerPaso(
   page: import('@playwright/test').Page,
   cedula: string,
-): Promise<void> {
+): Promise<{ correo: string }> {
+  // El registro actual pide un correo personal obligatorio (UsuarioEmail).
+  // El servidor guarda el correo en minúsculas.
+  const correo = `qa.${cedula.toLowerCase()}@rewind.test`;
   await page.goto('registro.jsp');
   await page.fill('#primerNombre', 'QA');
   await page.fill('#primerApellido', 'Prueba');
-  await page.fill('#segundoNombre', 'Auto');
+  await page.fill('#correo', correo);
   await page.fill('#cedula', cedula);
   await page.fill('#celular', '04141234567');
   await page.getByRole('button', { name: 'CONTINUAR' }).click();
   await expect(page.locator('input[name="paso"]')).toHaveValue('acceso');
+  return { correo };
 }
 
 async function completarSegundoPaso(
@@ -35,7 +39,7 @@ test.describe('CU-02 Registrar cuenta de cliente', () => {
   test('CP-02-01 Registro válido', async ({ page }, testInfo) => {
     const cedula = `${env.qaPrefix}01`;
     try {
-      await completarPrimerPaso(page, cedula);
+      const { correo } = await completarPrimerPaso(page, cedula);
       await completarSegundoPaso(page, env.qaPassword, env.qaPassword);
 
       await expect(page).toHaveURL(/login\.jsp$/);
@@ -50,7 +54,9 @@ test.describe('CU-02 Registrar cuenta de cliente', () => {
       const registro = await sqlFila(
         `SELECT u.rol,
                 (SELECT COUNT(*) FROM TarjetaUsuario t WHERE t.id_usuario=u.id_usuario) tarjetas,
-                (SELECT COUNT(*) FROM UsuarioTelefono ut WHERE ut.id_usuario=u.id_usuario) telefonos
+                (SELECT COUNT(*) FROM UsuarioTelefono ut WHERE ut.id_usuario=u.id_usuario) telefonos,
+                (SELECT COUNT(*) FROM UsuarioEmail e
+                  WHERE e.id_usuario=u.id_usuario AND LOWER(e.email)='${correo}') correos
          FROM Usuario u WHERE u.ced_usuario='${cedula}'`,
       );
 
@@ -58,12 +64,12 @@ test.describe('CU-02 Registrar cuenta de cliente', () => {
       expect(String(registro!.rol)).toBe('1');
       expect(Number(registro!.tarjetas)).toBe(1);
       expect(Number(registro!.telefonos)).toBe(1);
+      expect(Number(registro!.correos), 'El correo personal debe quedar registrado').toBe(1);
 
-      // El esquema no tiene correo de usuario: el registro guarda tarjeta y teléfono.
       await adjuntarOracle(testInfo, 'oracle-registro', {
         cedula,
         rol: Number(registro!.rol),
-        correos: 0,
+        correos: Number(registro!.correos),
         tarjetas: Number(registro!.tarjetas),
         telefonos: Number(registro!.telefonos),
       });
@@ -95,7 +101,7 @@ test.describe('CU-02 Registrar cuenta de cliente', () => {
     await completarSegundoPaso(page, env.qaPassword, env.qaPassword);
 
     await expect(
-      page.getByText('Ya existe una cuenta con esa cédula.'),
+      page.getByText('Ya existe una cuenta con esa cédula o correo.'),
     ).toBeVisible();
 
     const usuarios = await sqlFila(
