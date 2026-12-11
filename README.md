@@ -1,97 +1,53 @@
-# Proyecto Final de Programación
+# Rewind & Relieve VHS
 
-Aplicación web Java con JSP, Maven y Apache Tomcat 10.1.
+Aplicación universitaria de alquiler de películas en VHS. El cliente puede consultar el catálogo, crear una cuenta, alquilar y devolver películas y consultar su historial. La gestión de películas y las vistas por rol forman parte de los flujos probados.
 
-## Requisitos
+**Tecnologías:** Java 25, JSP, Jakarta Servlet, Maven, Apache Tomcat y Oracle Database. La automatización usa Playwright para pruebas funcionales y k6 para pruebas de carga HTTP.
 
-- Visual Studio Code
-- Extensión **Community Server Connector** (Red Hat)
-- Java 25, que es la versión configurada en el proyecto
-- Apache Tomcat 10.1 (la extensión puede gestionar la instalación)
-- Acceso a la base de datos Oracle configurada por el proyecto
+## Pruebas y evidencia
 
-## Abrir y ejecutar en VS Code
+| Herramienta | Cobertura | Evidencia registrada |
+| --- | --- | --- |
+| Playwright | 21 casos funcionales en siete grupos: catálogo, registro, devolución, carrito, gestión de películas, historial e inicio de sesión. | 21 de 21 aprobados en la ejecución documentada. Varios casos verifican la persistencia y la limpieza de datos en Oracle. |
+| k6 | Escenarios de humo y carga gradual sobre catálogo, búsqueda, inicio de sesión e historial. | 896 ms y 869 ms de p95, respectivamente, con 0 % de errores HTTP en la ejecución documentada. |
 
-1. Abre esta carpeta como proyecto en VS Code:
+[Cómo ejecutar las pruebas](pruebas-e2e/README.md) · [Resultados por caso y métricas](pruebas-e2e/RESULTADOS.md)
 
-   ```text
-   ProyectoFinalProgramacionRepositorio-main
-   ```
+## Ejecutar en local
 
-2. Abre el panel **Community Server Connector** en la barra lateral.
-3. Inicia el servidor `apache-tomcat-10.1.1` con clic derecho y selecciona **Start** si todavía no aparece como `Started`.
-4. Compila y prepara el proyecto Maven. Desde la terminal integrada ejecuta:
-
-   ```powershell
-   .\mvnw.cmd clean package
-   ```
-
-   Esto genera el directorio desplegable:
-
-   ```text
-   target\ProyectoProgramacionFinal-1.0-SNAPSHOT
-   ```
-
-5. En **Community Server Connector**, agrega o despliega ese directorio en `apache-tomcat-10.1.1`.
-6. Confirma que tanto el servidor como el despliegue indiquen `Started` y `Synchronized`.
-7. Abre la aplicación en el navegador:
-
-   ```text
-   http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/
-   ```
-
-   También puedes abrir la página de inicio directamente:
-
-   ```text
-   http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/index.jsp
-   ```
-
-## Datos actuales del servidor local
-
-| Configuración | Valor |
-| --- | --- |
-| Servidor | Apache Tomcat 10.1.1 |
-| Host | `localhost` |
-| Puerto HTTP | `8082` |
-| Contexto de la aplicación | `/ProyectoProgramacionFinal-1.0-SNAPSHOT` |
-| Directorio desplegado | `target/ProyectoProgramacionFinal-1.0-SNAPSHOT` |
-
-## Si aparece un error 404
-
-- Verifica que uses el puerto **8082**, no el puerto predeterminado `8080`.
-- Incluye siempre el contexto `/ProyectoProgramacionFinal-1.0-SNAPSHOT` en la URL.
-- Asegúrate de que el directorio de `target` figure como `Started` y `Synchronized` debajo de Tomcat.
-- Si cambiaste archivos Java, ejecuta otra vez `./mvnw.cmd clean package` y vuelve a sincronizar o redeplegar la aplicación.
-- Si cambiaste solamente un JSP, sincroniza o redepliega desde Community Server Connector; según la configuración, Tomcat puede detectar el cambio automáticamente.
-
-## Detener el proyecto
-
-En el panel **Community Server Connector**, haz clic derecho en `apache-tomcat-10.1.1` y selecciona **Stop**.
-
-## Ejecución verificada en este equipo
-
-| Elemento | Valor |
-| --- | --- |
-| JDK | `C:\Program Files\Eclipse Adoptium\jdk-25.0.3.9-hotspot` (Java 25) |
-| Maven | 3.9.16 |
-| Tomcat | `C:\Dev\apache-tomcat-10.1.56-windows-x64\apache-tomcat-10.1.56` (puerto 8082, apagado 8006) |
-| Aplicación | `http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/` |
-
-Para compilar, desplegar e iniciar todo en un solo paso:
+Necesitas JDK 25, Apache Tomcat 10.1 y acceso a un esquema Oracle compatible con los datos del proyecto. El empaquetado usa Maven Wrapper.
 
 ```powershell
-.\scripts\iniciar-tomcat.cmd
+git clone https://github.com/aramys1/Rewin-Relieve-vhs.git
+cd Rewin-Relieve-vhs
+.\mvnw.cmd clean package
 ```
 
-Para detenerlo: `.\scripts\detener-tomcat.cmd`. Las tareas equivalentes están
-en **Terminal > Ejecutar tarea** de VS Code.
+En macOS o Linux, usa `./mvnw clean package`.
 
-## Pruebas automatizadas
+El paquete se genera en `target/ProyectoProgramacionFinal-1.0-SNAPSHOT.war`. Despliégalo en Tomcat con IntelliJ IDEA, VS Code con Community Server Connector o copiándolo a `webapps/` de tu instalación local. Puedes abrir [`pom.xml`](pom.xml) como proyecto Maven en IntelliJ IDEA.
 
-La carpeta `pruebas-e2e` contiene los 21 casos de Playwright y el script de
-carga de k6. Consulta `pruebas-e2e/README.md` para instalarlos y ejecutarlos, y
-`pruebas-e2e/RESULTADOS.md` para los resultados de la última ejecución.
+En la configuración utilizada para las pruebas, el puerto HTTP es `8082` y el contexto es `/ProyectoProgramacionFinal-1.0-SNAPSHOT/`. La URL queda como [localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/](http://localhost:8082/ProyectoProgramacionFinal-1.0-SNAPSHOT/). Si tu servidor usa otro puerto o contexto, ajusta la URL y el `BASE_URL` de la suite. Ante un 404, comprueba que el WAR esté desplegado y que el puerto y el contexto coincidan.
 
-## Base de datos
+La conexión de la aplicación está en [`ConexionDB.java`](src/main/java/com/conexion/ConexionDB.java). Usa un entorno de pruebas y una configuración de Oracle a la que tengas acceso. Evita guardar credenciales propias en Git.
 
-La conexión Oracle se implementa en `src/main/java/com/conexion/ConexionDB.java`. Para ejecutar las funciones que consultan o modifican datos, la red y las credenciales configuradas allí deben tener acceso válido a la base de datos.
+## Ejecutar Playwright
+
+Con la aplicación desplegada, Oracle disponible y Node.js instalado:
+
+```powershell
+cd pruebas-e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+npx playwright show-report
+```
+
+La [guía de pruebas](pruebas-e2e/README.md) explica cómo configurar las variables del entorno, ejecutar un caso específico y correr k6 después de Playwright.
+
+## Estructura
+
+- [`src/main/java/`](src/main/java/) contiene controladores, lógica y acceso a datos.
+- [`src/main/webapp/`](src/main/webapp/) contiene JSP y recursos de la interfaz.
+- [`pruebas-e2e/`](pruebas-e2e/) contiene las pruebas, sus utilidades y resultados.
+- [`scripts/`](scripts/) contiene scripts de Tomcat para Windows. Revisa las rutas de JDK y Tomcat y el puerto de tu instalación antes de usarlos.
